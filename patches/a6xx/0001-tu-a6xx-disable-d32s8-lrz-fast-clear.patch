@@ -9,7 +9,7 @@ same restriction to inherited render pass state and standalone clears.
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -8355,9 +8355,4 @@ tu6_build_depth_plane_z_mode(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+@@ -8391,9 +8391,4 @@ tu6_build_depth_plane_z_mode(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
        zmode = A6XX_LATE_Z;
     }
  
@@ -18,7 +18,7 @@ diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd
 -       fs_kill_fragments)
 -      zmode = A6XX_LATE_Z;
 -
-    if ((stencil_test_enable && depth_format == VK_FORMAT_S8_UINT) ||
+    if (CHIP == A6XX && FD_QUIRK(cmd->device->physical_device->info, QCTDD05884411_stencil_toggle) &&
 diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
 --- a/src/freedreno/vulkan/tu_lrz.cc
 +++ b/src/freedreno/vulkan/tu_lrz.cc
