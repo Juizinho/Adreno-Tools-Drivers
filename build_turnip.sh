@@ -133,6 +133,11 @@ system = 'android'
 cpu_family = 'aarch64'
 cpu = 'armv8'
 endian = 'little'
+
+[built-in options]
+# shortcut: dotprod+fp16 exige CPU vendor ARMv8.2-A com essas extensoes; A6xx antigo pode dar SIGILL
+c_args = ['-O3', '-march=armv8.2-a+dotprod+fp16']
+cpp_args = ['-O3', '-march=armv8.2-a+dotprod+fp16']
 EOF
 
     cat > native.txt <<EOF
