@@ -532,10 +532,12 @@ load_vendor_mapper(sphal_load_fn sphal, load_imapper_fn *out_load)
 {
    static const char *const dirs[] = {"/vendor/lib64/hw", "/vendor/lib/hw"};
 
-   for (unsigned d = 0; d < ARRAY_SIZE(dirs); d++) {
-      DIR *dir = opendir(dirs[d]);
-      if (!dir)
-         continue;
+    for (unsigned d = 0; d < ARRAY_SIZE(dirs); d++) {
+       DIR *dir = opendir(dirs[d]);
+       if (!dir) {
+          mesa_logw("aimapper: opendir falhou para %s: %s", dirs[d], strerror(errno));
+          continue;
+       }
 
       struct dirent *ent;
       while ((ent = readdir(dir))) {
@@ -545,22 +547,25 @@ load_vendor_mapper(sphal_load_fn sphal, load_imapper_fn *out_load)
          if (len < 4 || strcmp(ent->d_name + len - 3, ".so") != 0)
             continue;
 
-         void *lib = sphal(ent->d_name, RTLD_NOW);
-         if (!lib)
-            continue;
+          void *lib = sphal(ent->d_name, RTLD_NOW);
+          if (!lib) {
+             mesa_logw("aimapper: sphal dlopen falhou para %s: %s", ent->d_name, dlerror());
+             continue;
+          }
 
-         load_imapper_fn fn =
-            (load_imapper_fn)dlsym(lib, "AIMapper_loadIMapper");
-         if (fn) {
-            closedir(dir);
-            *out_load = fn;
-            return lib;
-         }
-      }
-      closedir(dir);
-   }
+          load_imapper_fn fn =
+             (load_imapper_fn)dlsym(lib, "AIMapper_loadIMapper");
+          if (fn) {
+             closedir(dir);
+             *out_load = fn;
+             return lib;
+          }
+          mesa_logw("aimapper: dlsym AIMapper_loadIMapper falhou para %s: %s", ent->d_name, dlerror());
+       }
+       closedir(dir);
+    }
 
-   return NULL;
+    return NULL;
 }
 
 struct u_gralloc *
@@ -571,34 +576,47 @@ u_gralloc_aimapper_create(void)
     * this. Without it we have no business touching /vendor libraries.
     */
    void *vndk = dlopen("libvndksupport.so", RTLD_NOW);
-   if (!vndk)
+   if (!vndk) {
+      mesa_logw("aimapper: dlopen libvndksupport.so falhou: %s", dlerror());
       return NULL;
+   }
 
    sphal_load_fn sphal =
       (sphal_load_fn)dlsym(vndk, "android_load_sphal_library");
-   if (!sphal)
+   if (!sphal) {
+      mesa_logw("aimapper: dlsym android_load_sphal_library falhou: %s", dlerror());
       return NULL;
+   }
 
    load_imapper_fn load = NULL;
    void *lib = load_vendor_mapper(sphal, &load);
-   if (!lib)
+   if (!lib) {
+      mesa_logw("aimapper: load_vendor_mapper falhou, nenhum mapper encontrado");
       return NULL;
+   }
 
    AIMapper *mapper = NULL;
-   if (load(&mapper) != 0 || !mapper)
+   int32_t rc = load(&mapper);
+   if (rc != 0 || !mapper) {
+      mesa_logw("aimapper: AIMapper_loadIMapper falhou rc=%d mapper=%p", rc, mapper);
       return NULL;
+   }
 
    if (mapper->version < AIMAPPER_VERSION_5) {
       mesa_logw("aimapper: version %u is below 5, declining", mapper->version);
       return NULL;
    }
 
-   if (!mapper->v5.getStandardMetadata)
+   if (!mapper->v5.getStandardMetadata) {
+      mesa_logw("aimapper: getStandardMetadata ausente");
       return NULL;
+   }
 
    struct aimapper_gralloc *gr = CALLOC_STRUCT(aimapper_gralloc);
-   if (!gr)
+   if (!gr) {
+      mesa_logw("aimapper: CALLOC_STRUCT falhou");
       return NULL;
+   }
 
    gr->mapper_lib = lib;
    gr->mapper = mapper;
